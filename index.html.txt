@@ -1,0 +1,706 @@
+import { useState, useEffect, useRef } from "react";
+
+const STORAGE_KEY = "harsh-workout-v3";
+function loadData() { try { const r = localStorage.getItem(STORAGE_KEY); return r ? JSON.parse(r) : null; } catch { return null; } }
+function saveData(d) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch(e) { console.error(e); } }
+
+const DEFAULT_SESSIONS = [
+  { id: "UB-A", label: "Upper A", emoji: "💪", exercises: [
+    { id: "uba-1", name: "Smith Incline Press",    sets: 4, reps: "4-5",   weight: 47.5, unit: "kg" },
+    { id: "uba-2", name: "Neutral-Grip Pulldowns", sets: 4, reps: "5-6",   weight: 37.5, unit: "kg" },
+    { id: "uba-3", name: "Cable Crossovers",       sets: 3, reps: "8-10",  weight: 10,   unit: "kg/side" },
+    { id: "uba-4", name: "Wide-Grip Hammer Rows",  sets: 3, reps: "6-8",   weight: 40,   unit: "kg" },
+    { id: "uba-5", name: "Cable Preacher Curls",   sets: 3, reps: "8-10",  weight: 12.5, unit: "kg" },
+    { id: "uba-6", name: "Cable Overhead Ext.",    sets: 3, reps: "8-10",  weight: 17.5, unit: "kg" },
+    { id: "uba-7", name: "Lateral Raises (DB)",    sets: 3, reps: "12-15", weight: 7.5,  unit: "kg" },
+    { id: "uba-8", name: "Reverse Cable Flies",    sets: 3, reps: "12-15", weight: 7.5,  unit: "kg/side" },
+  ]},
+  { id: "UB-B", label: "Upper B", emoji: "🏋️", exercises: [
+    { id: "ubb-1", name: "Smith Flat Press",       sets: 5, reps: "3-5",   weight: 50,   unit: "kg" },
+    { id: "ubb-2", name: "Wide-Grip Pulldowns",    sets: 5, reps: "4-6",   weight: 40,   unit: "kg" },
+    { id: "ubb-3", name: "Seated Cable Flies",     sets: 3, reps: "8-10",  weight: 10,   unit: "kg/side" },
+    { id: "ubb-4", name: "Neutral Hammer Rows",    sets: 3, reps: "6-8",   weight: 40,   unit: "kg" },
+    { id: "ubb-5", name: "Cable Bayesian Curls",   sets: 3, reps: "8-10",  weight: 12.5, unit: "kg" },
+    { id: "ubb-6", name: "Cable Pushdowns",        sets: 3, reps: "8-10",  weight: 20,   unit: "kg" },
+    { id: "ubb-7", name: "Overhead DB Press",      sets: 3, reps: "6-8",   weight: 15,   unit: "kg/hand" },
+    { id: "ubb-8", name: "Cable Face Pulls",       sets: 3, reps: "12-15", weight: 12.5, unit: "kg" },
+  ]},
+  { id: "LB-A", label: "Lower A", emoji: "🦵", exercises: [
+    { id: "lba-1", name: "Smith Front Squats",     sets: 4, reps: "4-6",   weight: 40,   unit: "kg" },
+    { id: "lba-2", name: "Leg Press",              sets: 3, reps: "8-10",  weight: 50,   unit: "kg" },
+    { id: "lba-3", name: "Hamstring Curls",        sets: 3, reps: "8-10",  weight: 25,   unit: "kg" },
+    { id: "lba-4", name: "Glute Bridges",          sets: 3, reps: "10-12", weight: 20,   unit: "kg" },
+    { id: "lba-5", name: "Standing Calf Raises",   sets: 3, reps: "15-20", weight: 35,   unit: "kg" },
+    { id: "lba-6", name: "Low-High Woodchoppers",  sets: 3, reps: "12/side",weight:12.5, unit: "kg" },
+    { id: "lba-7", name: "Ab Rollouts",            sets: 3, reps: "8-12",  weight: 0,    unit: "BW" },
+  ]},
+  { id: "LB-B", label: "Lower B", emoji: "🔥", exercises: [
+    { id: "lbb-1", name: "DB Bulgarian Split Sq.", sets: 4, reps: "4-6/leg",weight:10,   unit: "kg/hand" },
+    { id: "lbb-2", name: "Romanian Deadlifts",     sets: 4, reps: "4-6",   weight: 50,   unit: "kg" },
+    { id: "lbb-3", name: "Leg Press",              sets: 3, reps: "8-10",  weight: 50,   unit: "kg" },
+    { id: "lbb-4", name: "Hamstring Curls",        sets: 3, reps: "8-10",  weight: 25,   unit: "kg" },
+    { id: "lbb-5", name: "Glute Bridges",          sets: 3, reps: "10-12", weight: 20,   unit: "kg" },
+    { id: "lbb-6", name: "Seated Calf Raises",     sets: 3, reps: "15-20", weight: 30,   unit: "kg" },
+    { id: "lbb-7", name: "Cable Crunches",         sets: 3, reps: "12-15", weight: 22.5, unit: "kg" },
+  ]},
+];
+
+function uid() { return Math.random().toString(36).slice(2, 9); }
+function today() { return new Date().toISOString().slice(0, 10); }
+function emptyLog(ex) { return { sets: Array.from({ length: ex.sets }, () => ({ reps: "", weight: String(ex.weight) })), note: "", completed: false }; }
+
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const DAYS = ["Su","Mo","Tu","We","Th","Fr","Sa"];
+
+const S = {
+  card: { background: "#0f0f1a", border: "1px solid #1e293b", borderRadius: "14px", padding: "14px 16px", marginBottom: "10px" },
+  input: { padding: "8px 10px", borderRadius: "8px", border: "1px solid #1e293b", background: "#08080e", color: "#e2e8f0", fontSize: "13px", outline: "none", width: "100%" },
+  btn: (col="#6d28d9") => ({ padding: "8px 14px", borderRadius: "10px", border: `1px solid ${col}`, background: col+"22", color: col === "#6d28d9" ? "#c4b5fd" : col === "#dc2626" ? "#fca5a5" : "#86efac", fontSize: "12px", fontWeight: 700, cursor: "pointer" }),
+  label: { fontSize: "11px", color: "#475569", marginBottom: "4px", display: "block" },
+};
+
+// ── Mini Line Chart ───────────────────────────────────────────────────────────
+function LineChart({ data, color, unit, height = 120 }) {
+  if (!data || data.length === 0) return (
+    <div style={{ height, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <span style={{ fontSize: "12px", color: "#334155" }}>No data yet for this month</span>
+    </div>
+  );
+
+  const values = data.map(d => d.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const W = 500, H = height;
+  const padL = 36, padR = 10, padT = 12, padB = 24;
+  const gW = W - padL - padR;
+  const gH = H - padT - padB;
+
+  const pts = data.map((d, i) => {
+    const x = padL + (i / Math.max(data.length - 1, 1)) * gW;
+    const y = padT + (1 - (d.value - min) / range) * gH;
+    return { x, y, ...d };
+  });
+
+  const polyline = pts.map(p => `${p.x},${p.y}`).join(" ");
+  const area = `M${pts[0].x},${padT + gH} ` + pts.map(p => `L${p.x},${p.y}`).join(" ") + ` L${pts[pts.length-1].x},${padT + gH} Z`;
+
+  const yTicks = 4;
+  const xTicks = data.length <= 10 ? data : data.filter((_, i) => i % Math.ceil(data.length / 8) === 0 || i === data.length - 1);
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height }} preserveAspectRatio="none">
+      <defs>
+        <linearGradient id={`g${color.replace("#","")}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
+          <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      {/* Grid lines */}
+      {Array.from({ length: yTicks + 1 }, (_, i) => {
+        const y = padT + (i / yTicks) * gH;
+        const val = max - (i / yTicks) * range;
+        return (
+          <g key={i}>
+            <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#1e293b" strokeWidth="1" />
+            <text x={padL - 4} y={y + 4} textAnchor="end" fontSize="9" fill="#334155">{val.toFixed(1)}</text>
+          </g>
+        );
+      })}
+      {/* Area fill */}
+      <path d={area} fill={`url(#g${color.replace("#","")})`} />
+      {/* Line */}
+      <polyline points={polyline} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      {/* Points */}
+      {pts.map((p, i) => (
+        <circle key={i} cx={p.x} cy={p.y} r="3" fill={color} stroke="#08080e" strokeWidth="1.5" />
+      ))}
+      {/* X labels */}
+      {xTicks.map((d, i) => {
+        const idx = data.indexOf(d);
+        const x = padL + (idx / Math.max(data.length - 1, 1)) * gW;
+        return <text key={i} x={x} y={H - 4} textAnchor="middle" fontSize="9" fill="#334155">{d.label}</text>;
+      })}
+    </svg>
+  );
+}
+
+// ── Calendar Tab ──────────────────────────────────────────────────────────────
+function CalendarTab({ calendar, sessions, onToggle, onDayData }) {
+  const now = new Date();
+  const [viewYear, setViewYear] = useState(now.getFullYear());
+  const [viewMonth, setViewMonth] = useState(now.getMonth());
+  const [selected, setSelected] = useState(today());
+  const [chartMode, setChartMode] = useState("weight"); // "weight" | "sleep"
+
+  const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const cells = Array.from({ length: firstDay }, () => null).concat(Array.from({ length: daysInMonth }, (_, i) => i + 1));
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  function dateStr(d) { return `${viewYear}-${String(viewMonth + 1).padStart(2,"0")}-${String(d).padStart(2,"0")}`; }
+
+  const selData = calendar[selected] || {};
+
+  // Build chart data for the current month
+  const weightData = [], sleepData = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ds = dateStr(d);
+    const day = calendar[ds] || {};
+    if (day.bodyweight) weightData.push({ label: String(d), value: Number(day.bodyweight) });
+    if (day.sleep) sleepData.push({ label: String(d), value: Number(day.sleep) });
+  }
+
+  // Stats
+  const bwValues = weightData.map(d => d.value);
+  const slValues = sleepData.map(d => d.value);
+  const avg = arr => arr.length ? (arr.reduce((a,b) => a+b, 0) / arr.length).toFixed(1) : "--";
+  const minV = arr => arr.length ? Math.min(...arr).toFixed(1) : "--";
+  const maxV = arr => arr.length ? Math.max(...arr).toFixed(1) : "--";
+
+  return (
+    <div>
+      {/* Month nav */}
+      <div style={{ ...S.card, marginBottom: "10px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+          <button onClick={() => { if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y-1); } else setViewMonth(m => m-1); }}
+            style={{ background: "none", border: "none", color: "#a78bfa", fontSize: "22px", cursor: "pointer", padding: "0 8px" }}>‹</button>
+          <span style={{ fontWeight: 800, fontSize: "15px", color: "#e2e8f0" }}>{MONTHS[viewMonth]} {viewYear}</span>
+          <button onClick={() => { if (viewMonth === 11) { setViewMonth(0); setViewYear(y => y+1); } else setViewMonth(m => m+1); }}
+            style={{ background: "none", border: "none", color: "#a78bfa", fontSize: "22px", cursor: "pointer", padding: "0 8px" }}>›</button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: "2px", textAlign: "center" }}>
+          {DAYS.map(d => <div key={d} style={{ fontSize: "10px", color: "#334155", padding: "4px 0", fontWeight: 700 }}>{d}</div>)}
+          {cells.map((d, i) => {
+            if (!d) return <div key={i} />;
+            const ds = dateStr(d);
+            const day = calendar[ds] || {};
+            const isSel = ds === selected;
+            const isToday = ds === today();
+            const hasBW = !!day.bodyweight;
+            const hasSleep = !!day.sleep;
+            return (
+              <div key={i} onClick={() => setSelected(ds)}
+                style={{ padding: "5px 2px", borderRadius: "8px", cursor: "pointer", textAlign: "center",
+                  background: isSel ? "#2e1065" : day.worked ? "#052e16" : day.rest ? "#1c1207" : "transparent",
+                  border: `1px solid ${isSel ? "#7c3aed" : isToday ? "#475569" : "transparent"}` }}>
+                <div style={{ fontSize: "12px", fontWeight: isToday ? 800 : 400, color: day.worked ? "#4ade80" : day.rest ? "#fbbf24" : isSel ? "#c4b5fd" : "#94a3b8" }}>{d}</div>
+                <div style={{ display: "flex", justifyContent: "center", gap: "2px", marginTop: "1px" }}>
+                  {day.worked && <div style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#4ade80" }} />}
+                  {hasBW && <div style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#22d3ee" }} />}
+                  {hasSleep && <div style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#a78bfa" }} />}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ display: "flex", gap: "12px", marginTop: "10px", fontSize: "10px", color: "#334155" }}>
+          <span><span style={{ color: "#4ade80" }}>●</span> Workout</span>
+          <span><span style={{ color: "#22d3ee" }}>●</span> Bodyweight</span>
+          <span><span style={{ color: "#a78bfa" }}>●</span> Sleep</span>
+        </div>
+      </div>
+
+      {/* Selected day panel */}
+      <div style={S.card}>
+        <div style={{ fontSize: "13px", fontWeight: 700, color: "#e2e8f0", marginBottom: "12px" }}>
+          {new Date(selected + "T12:00:00").toDateString()}
+        </div>
+
+        {/* Workout toggles */}
+        <div style={{ display: "flex", gap: "8px", marginBottom: "14px", flexWrap: "wrap" }}>
+          <button onClick={() => onToggle(selected, "worked")} style={{ ...S.btn(selData.worked ? "#16a34a" : "#334155"), flex: 1 }}>
+            {selData.worked ? "✓ Workout Done" : "Mark Workout Done"}
+          </button>
+          <button onClick={() => onToggle(selected, "rest")} style={{ ...S.btn(selData.rest ? "#b45309" : "#334155"), flex: 1 }}>
+            {selData.rest ? "R Rest Day" : "Mark Rest Day"}
+          </button>
+        </div>
+
+        {/* Session checkboxes */}
+        <div style={{ fontSize: "11px", color: "#475569", marginBottom: "8px" }}>Sessions completed:</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "16px" }}>
+          {sessions.map(s => {
+            const checked = selData.sessions?.includes(s.id);
+            return (
+              <button key={s.id} onClick={() => onToggle(selected, "session", s.id)}
+                style={{ ...S.btn(checked ? "#7c3aed" : "#334155"), fontSize: "11px" }}>
+                {s.emoji} {s.label} {checked ? "✓" : ""}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Bodyweight & Sleep inputs */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div>
+            <label style={{ ...S.label, color: "#22d3ee" }}>⚖ Bodyweight (kg)</label>
+            <input type="number" step="0.1" placeholder="e.g. 107.0"
+              value={selData.bodyweight || ""}
+              onChange={e => onDayData(selected, "bodyweight", e.target.value)}
+              style={{ ...S.input, borderColor: selData.bodyweight ? "#22d3ee60" : "#1e293b" }} />
+          </div>
+          <div>
+            <label style={{ ...S.label, color: "#a78bfa" }}>🌙 Hours Slept</label>
+            <input type="number" step="0.5" placeholder="e.g. 7.5"
+              value={selData.sleep || ""}
+              onChange={e => onDayData(selected, "sleep", e.target.value)}
+              style={{ ...S.input, borderColor: selData.sleep ? "#a78bfa60" : "#1e293b" }} />
+          </div>
+        </div>
+
+        {/* Streak */}
+        {(() => {
+          let streak = 0;
+          const d = new Date();
+          while (true) {
+            const ds = d.toISOString().slice(0,10);
+            if (calendar[ds]?.worked) { streak++; d.setDate(d.getDate()-1); } else break;
+          }
+          return streak > 0 ? <div style={{ marginTop: "12px", fontSize: "12px", color: "#fb923c" }}>🔥 {streak}-day workout streak!</div> : null;
+        })()}
+      </div>
+
+      {/* Charts */}
+      <div style={S.card}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+          <span style={{ fontSize: "13px", fontWeight: 700, color: "#e2e8f0" }}>{MONTHS[viewMonth]} Charts</span>
+          <div style={{ display: "flex", gap: "6px" }}>
+            <button onClick={() => setChartMode("weight")}
+              style={{ ...S.btn(chartMode === "weight" ? "#22d3ee" : "#334155"), fontSize: "11px", padding: "5px 10px" }}>⚖ Weight</button>
+            <button onClick={() => setChartMode("sleep")}
+              style={{ ...S.btn(chartMode === "sleep" ? "#a78bfa" : "#334155"), fontSize: "11px", padding: "5px 10px" }}>🌙 Sleep</button>
+          </div>
+        </div>
+
+        {chartMode === "weight" && (
+          <>
+            <LineChart data={weightData} color="#22d3ee" unit="kg" height={130} />
+            {bwValues.length > 0 && (
+              <div style={{ display: "flex", gap: "16px", marginTop: "12px", flexWrap: "wrap" }}>
+                {[["Avg", avg(bwValues)+" kg"], ["Low", minV(bwValues)+" kg"], ["High", maxV(bwValues)+" kg"],
+                  ["Change", bwValues.length >= 2 ? (bwValues[bwValues.length-1] - bwValues[0]).toFixed(1)+" kg" : "--"]].map(([l,v]) => (
+                  <div key={l} style={{ textAlign: "center" }}>
+                    <div style={{ fontFamily: "monospace", fontSize: "14px", fontWeight: 600, color: "#22d3ee" }}>{v}</div>
+                    <div style={{ fontSize: "9px", color: "#334155", textTransform: "uppercase" }}>{l}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {chartMode === "sleep" && (
+          <>
+            <LineChart data={sleepData} color="#a78bfa" unit="hrs" height={130} />
+            {slValues.length > 0 && (
+              <div style={{ display: "flex", gap: "16px", marginTop: "12px", flexWrap: "wrap" }}>
+                {[["Avg", avg(slValues)+" hrs"], ["Min", minV(slValues)+" hrs"], ["Max", maxV(slValues)+" hrs"],
+                  ["Days", slValues.length]].map(([l,v]) => (
+                  <div key={l} style={{ textAlign: "center" }}>
+                    <div style={{ fontFamily: "monospace", fontSize: "14px", fontWeight: 600, color: "#a78bfa" }}>{v}</div>
+                    <div style={{ fontSize: "9px", color: "#334155", textTransform: "uppercase" }}>{l}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Monthly summary */}
+      <div style={S.card}>
+        <div style={{ fontSize: "11px", fontWeight: 700, color: "#475569", marginBottom: "10px", textTransform: "uppercase", letterSpacing: "1px" }}>Monthly Summary</div>
+        {(() => {
+          let worked = 0, rest = 0;
+          for (let d = 1; d <= daysInMonth; d++) {
+            const ds = dateStr(d);
+            if (calendar[ds]?.worked) worked++;
+            if (calendar[ds]?.rest) rest++;
+          }
+          return (
+            <div style={{ display: "flex", gap: "20px", flexWrap: "wrap" }}>
+              {[["Workouts", worked, "#4ade80"], ["Rest", rest, "#fbbf24"], ["Logged BW", bwValues.length, "#22d3ee"], ["Logged Sleep", slValues.length, "#a78bfa"]].map(([l,v,c]) => (
+                <div key={l} style={{ textAlign: "center" }}>
+                  <div style={{ fontFamily: "monospace", fontSize: "22px", fontWeight: 700, color: c }}>{v}</div>
+                  <div style={{ fontSize: "10px", color: "#334155", textTransform: "uppercase" }}>{l}</div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  );
+}
+
+// ── Exercise Card ─────────────────────────────────────────────────────────────
+function ExerciseCard({ ex, log, onLog }) {
+  const [open, setOpen] = useState(false);
+  const done = log.sets.every(s => s.weight && s.reps);
+  return (
+    <div style={{ ...S.card, border: `1px solid ${done ? "#14532d" : "#1e293b"}`, background: done ? "#050e07" : "#0f0f1a", padding: 0, overflow: "hidden" }}>
+      <div onClick={() => setOpen(v => !v)} style={{ padding: "14px 16px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: "14px", fontWeight: 700, color: done ? "#4ade80" : "#e2e8f0", marginBottom: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{done ? "✓ " : ""}{ex.name}</div>
+          <div style={{ fontSize: "11px", color: "#475569" }}>{ex.sets} sets × {ex.reps} · <span style={{ color: "#a78bfa" }}>{ex.weight} {ex.unit}</span></div>
+        </div>
+        <span style={{ color: "#334155", marginLeft: "8px" }}>{open ? "▲" : "▼"}</span>
+      </div>
+      {open && (
+        <div style={{ padding: "0 16px 16px" }}>
+          <div style={{ borderTop: "1px solid #1e293b", paddingTop: "12px", marginBottom: "10px" }}>
+            {log.sets.map((s, i) => (
+              <div key={i} style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "8px" }}>
+                <span style={{ fontSize: "11px", color: "#334155", minWidth: "38px" }}>Set {i+1}</span>
+                <input type="number" placeholder="kg" value={s.weight}
+                  onChange={e => { const sets = [...log.sets]; sets[i] = { ...s, weight: e.target.value }; onLog({ ...log, sets }); }}
+                  style={{ ...S.input, width: "68px", textAlign: "center", borderColor: s.weight ? "#7c3aed60" : "#1e293b" }} />
+                <span style={{ fontSize: "11px", color: "#475569" }}>kg ×</span>
+                <input type="number" placeholder="reps" value={s.reps}
+                  onChange={e => { const sets = [...log.sets]; sets[i] = { ...s, reps: e.target.value }; onLog({ ...log, sets }); }}
+                  style={{ ...S.input, width: "64px", textAlign: "center", borderColor: s.reps ? "#7c3aed60" : "#1e293b" }} />
+                <span style={{ fontSize: "11px", color: "#475569" }}>reps</span>
+              </div>
+            ))}
+          </div>
+          <textarea placeholder="Notes..." value={log.note} rows={2} onChange={e => onLog({ ...log, note: e.target.value })}
+            style={{ ...S.input, resize: "vertical", marginBottom: "10px", fontFamily: "sans-serif" }} />
+          <button onClick={() => onLog({ ...log, completed: !log.completed })} style={S.btn(log.completed ? "#16a34a" : "#6d28d9")}>
+            {log.completed ? "✓ Complete" : "Mark Complete"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Logger Tab ────────────────────────────────────────────────────────────────
+function LoggerTab({ sessions, logs, onLog }) {
+  const [sess, setSess] = useState(sessions[0]?.id || "");
+  const activeSess = sessions.find(s => s.id === sess) || sessions[0];
+
+  function getLog(ex) { return logs[`${sess}|${ex.id}|${today()}`] || emptyLog(ex); }
+  function setLog(ex, log) { onLog(`${sess}|${ex.id}|${today()}`, log); }
+
+  const doneCount = activeSess?.exercises.filter(ex => logs[`${sess}|${ex.id}|${today()}`]?.completed).length || 0;
+  const total = activeSess?.exercises.length || 0;
+
+  if (!activeSess) return <div style={{ color: "#334155", textAlign: "center", padding: "40px 0" }}>No sessions. Add one in the Edit tab.</div>;
+
+  return (
+    <div>
+      <div style={{ display: "flex", gap: "6px", marginBottom: "12px", overflowX: "auto", paddingBottom: "4px" }}>
+        {sessions.map(s => {
+          const done = s.exercises.filter(ex => logs[`${s.id}|${ex.id}|${today()}`]?.completed).length;
+          return (
+            <button key={s.id} onClick={() => setSess(s.id)}
+              style={{ flexShrink: 0, padding: "8px 12px", borderRadius: "12px", border: `1px solid ${sess === s.id ? "#6d28d9" : "#1e293b"}`, background: sess === s.id ? "#170f2e" : "#0f0f1a", color: sess === s.id ? "#c4b5fd" : "#475569", fontWeight: 700, fontSize: "12px", cursor: "pointer", whiteSpace: "nowrap" }}>
+              {s.emoji} {s.label} {done > 0 ? `(${done}/${s.exercises.length})` : ""}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ ...S.card, padding: "10px 14px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
+          <span style={{ fontSize: "11px", color: "#475569" }}>Today's Progress</span>
+          <span style={{ fontSize: "11px", color: doneCount === total ? "#22c55e" : "#a78bfa", fontWeight: 700 }}>{doneCount}/{total}</span>
+        </div>
+        <div style={{ height: "5px", background: "#1e293b", borderRadius: "3px", overflow: "hidden" }}>
+          <div style={{ height: "100%", background: doneCount === total ? "#16a34a" : "#7c3aed", width: `${total ? (doneCount/total)*100 : 0}%`, transition: "width .3s" }} />
+        </div>
+      </div>
+      {activeSess.exercises.map(ex => (
+        <ExerciseCard key={ex.id} ex={ex} log={getLog(ex)} onLog={log => setLog(ex, log)} />
+      ))}
+    </div>
+  );
+}
+
+// ── Edit Tab ──────────────────────────────────────────────────────────────────
+function EditTab({ sessions, onSessions }) {
+  const [editSessId, setEditSessId] = useState(null);
+  const [editExId, setEditExId] = useState(null);
+  const [newSessName, setNewSessName] = useState("");
+  const [newSessEmoji, setNewSessEmoji] = useState("💪");
+  const [showNewSess, setShowNewSess] = useState(false);
+  const [showNewEx, setShowNewEx] = useState(false);
+  const [newEx, setNewEx] = useState({ name: "", sets: 3, reps: "8-10", weight: 0, unit: "kg" });
+  const [confirmDeleteSess, setConfirmDeleteSess] = useState(false);
+  const [confirmDeleteEx, setConfirmDeleteEx] = useState(false);
+
+  const editSess = sessions.find(s => s.id === editSessId);
+  const editEx = editSess?.exercises.find(e => e.id === editExId);
+
+  function updateSess(id, field, val) { onSessions(sessions.map(s => s.id === id ? { ...s, [field]: val } : s)); }
+  function deleteSession(id) { onSessions(sessions.filter(s => s.id !== id)); setEditSessId(null); setConfirmDeleteSess(false); }
+  function addSession() { if (!newSessName.trim()) return; onSessions([...sessions, { id: uid(), label: newSessName.trim(), emoji: newSessEmoji, exercises: [] }]); setNewSessName(""); setNewSessEmoji("💪"); setShowNewSess(false); }
+  function updateEx(sessId, exId, field, val) { onSessions(sessions.map(s => s.id === sessId ? { ...s, exercises: s.exercises.map(e => e.id === exId ? { ...e, [field]: val } : e) } : s)); }
+  function deleteEx(sessId, exId) { onSessions(sessions.map(s => s.id === sessId ? { ...s, exercises: s.exercises.filter(e => e.id !== exId) } : s)); setEditExId(null); setConfirmDeleteEx(false); }
+  function addEx(sessId) { if (!newEx.name.trim()) return; onSessions(sessions.map(s => s.id === sessId ? { ...s, exercises: [...s.exercises, { ...newEx, id: uid(), sets: Number(newEx.sets), weight: Number(newEx.weight) }] } : s)); setNewEx({ name: "", sets: 3, reps: "8-10", weight: 0, unit: "kg" }); setShowNewEx(false); }
+
+  if (editEx && editSess) return (
+    <div>
+      <button onClick={() => { setEditExId(null); setConfirmDeleteEx(false); }} style={{ ...S.btn(), marginBottom: "12px" }}>← Back to {editSess.label}</button>
+      <div style={S.card}>
+        <div style={{ fontSize: "13px", fontWeight: 700, color: "#e2e8f0", marginBottom: "14px" }}>Edit Exercise</div>
+        {[["Name","name","text"],["Reps","reps","text"],["Weight","weight","number"],["Unit","unit","text"],["Sets","sets","number"]].map(([label,field,type]) => (
+          <div key={field} style={{ marginBottom: "10px" }}>
+            <label style={S.label}>{label}</label>
+            <input type={type} value={editEx[field]} onChange={e => updateEx(editSess.id, editEx.id, field, type==="number"?Number(e.target.value):e.target.value)} style={S.input} />
+          </div>
+        ))}
+        {confirmDeleteEx ? (
+          <div style={{ background: "#1c0a0a", border: "1px solid #7f1d1d", borderRadius: "10px", padding: "12px" }}>
+            <div style={{ fontSize: "12px", color: "#fca5a5", marginBottom: "10px", fontWeight: 700 }}>Delete "{editEx.name}"? Cannot be undone.</div>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button onClick={() => deleteEx(editSess.id, editEx.id)} style={S.btn("#dc2626")}>Yes, Delete</button>
+              <button onClick={() => setConfirmDeleteEx(false)} style={S.btn()}>Cancel</button>
+            </div>
+          </div>
+        ) : <button onClick={() => setConfirmDeleteEx(true)} style={S.btn("#dc2626")}>Delete Exercise</button>}
+      </div>
+    </div>
+  );
+
+  if (editSess) return (
+    <div>
+      <button onClick={() => { setEditSessId(null); setConfirmDeleteSess(false); }} style={{ ...S.btn(), marginBottom: "12px" }}>← Back to Sessions</button>
+      <div style={S.card}>
+        <div style={{ fontSize: "13px", fontWeight: 700, color: "#e2e8f0", marginBottom: "12px" }}>Session Info</div>
+        <div style={{ marginBottom: "10px" }}><label style={S.label}>Name</label><input value={editSess.label} onChange={e => updateSess(editSess.id,"label",e.target.value)} style={S.input}/></div>
+        <div style={{ marginBottom: "12px" }}><label style={S.label}>Emoji</label><input value={editSess.emoji} onChange={e => updateSess(editSess.id,"emoji",e.target.value)} style={{...S.input,width:"60px"}}/></div>
+        {confirmDeleteSess ? (
+          <div style={{ background:"#1c0a0a",border:"1px solid #7f1d1d",borderRadius:"10px",padding:"12px" }}>
+            <div style={{ fontSize:"12px",color:"#fca5a5",marginBottom:"10px",fontWeight:700 }}>Delete "{editSess.label}" and all exercises?</div>
+            <div style={{ display:"flex",gap:"8px" }}>
+              <button onClick={() => deleteSession(editSess.id)} style={S.btn("#dc2626")}>Yes, Delete</button>
+              <button onClick={() => setConfirmDeleteSess(false)} style={S.btn()}>Cancel</button>
+            </div>
+          </div>
+        ) : <button onClick={() => setConfirmDeleteSess(true)} style={S.btn("#dc2626")}>Delete Session</button>}
+      </div>
+      <div style={{ fontSize:"13px",fontWeight:700,color:"#e2e8f0",margin:"14px 0 8px" }}>Exercises ({editSess.exercises.length})</div>
+      {editSess.exercises.map(ex => (
+        <div key={ex.id} style={{...S.card,display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer"}} onClick={() => { setEditExId(ex.id); setConfirmDeleteEx(false); }}>
+          <div style={{ flex:1,minWidth:0 }}>
+            <div style={{ fontSize:"13px",fontWeight:700,color:"#e2e8f0",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{ex.name}</div>
+            <div style={{ fontSize:"11px",color:"#475569" }}>{ex.sets}×{ex.reps} · {ex.weight} {ex.unit}</div>
+          </div>
+          <span style={{ color:"#6d28d9",fontSize:"14px",marginLeft:"8px" }}>Edit ›</span>
+        </div>
+      ))}
+      {showNewEx ? (
+        <div style={S.card}>
+          <div style={{ fontSize:"12px",fontWeight:700,color:"#a78bfa",marginBottom:"10px" }}>New Exercise</div>
+          {[["Name","name","text"],["Sets","sets","number"],["Reps","reps","text"],["Weight","weight","number"],["Unit","unit","text"]].map(([label,field,type]) => (
+            <div key={field} style={{ marginBottom:"8px" }}>
+              <label style={S.label}>{label}</label>
+              <input type={type} value={newEx[field]} onChange={e => setNewEx(p=>({...p,[field]:e.target.value}))} style={S.input}/>
+            </div>
+          ))}
+          <div style={{ display:"flex",gap:"8px",marginTop:"4px" }}>
+            <button onClick={() => addEx(editSess.id)} style={S.btn("#16a34a")}>Add</button>
+            <button onClick={() => setShowNewEx(false)} style={S.btn("#dc2626")}>Cancel</button>
+          </div>
+        </div>
+      ) : <button onClick={() => setShowNewEx(true)} style={{...S.btn(),width:"100%",marginTop:"4px"}}>+ Add Exercise</button>}
+    </div>
+  );
+
+  return (
+    <div>
+      <div style={{ fontSize:"13px",fontWeight:700,color:"#e2e8f0",marginBottom:"10px" }}>Workout Sessions</div>
+      {sessions.map(s => (
+        <div key={s.id} style={{...S.card,display:"flex",justifyContent:"space-between",alignItems:"center",cursor:"pointer"}} onClick={() => { setEditSessId(s.id); setConfirmDeleteSess(false); }}>
+          <div>
+            <div style={{ fontSize:"14px",fontWeight:700,color:"#e2e8f0" }}>{s.emoji} {s.label}</div>
+            <div style={{ fontSize:"11px",color:"#475569" }}>{s.exercises.length} exercises</div>
+          </div>
+          <span style={{ color:"#6d28d9",fontSize:"14px" }}>Edit ›</span>
+        </div>
+      ))}
+      {showNewSess ? (
+        <div style={S.card}>
+          <div style={{ fontSize:"12px",fontWeight:700,color:"#a78bfa",marginBottom:"10px" }}>New Session</div>
+          <div style={{ marginBottom:"8px" }}><label style={S.label}>Name</label><input value={newSessName} onChange={e=>setNewSessName(e.target.value)} placeholder="e.g. Push Day" style={S.input}/></div>
+          <div style={{ marginBottom:"10px" }}><label style={S.label}>Emoji</label><input value={newSessEmoji} onChange={e=>setNewSessEmoji(e.target.value)} style={{...S.input,width:"60px"}}/></div>
+          <div style={{ display:"flex",gap:"8px" }}>
+            <button onClick={addSession} style={S.btn("#16a34a")}>Create</button>
+            <button onClick={()=>setShowNewSess(false)} style={S.btn("#dc2626")}>Cancel</button>
+          </div>
+        </div>
+      ) : <button onClick={()=>setShowNewSess(true)} style={{...S.btn(),width:"100%",marginTop:"4px"}}>+ Add Session</button>}
+    </div>
+  );
+}
+
+// ── History & PR Tabs ─────────────────────────────────────────────────────────
+function HistoryTab({ logs, sessions }) {
+  const entries = [];
+  for (const [key, log] of Object.entries(logs)) {
+    const [sid, eid, date] = key.split("|");
+    const sess = sessions.find(s => s.id === sid);
+    const ex = sess?.exercises.find(e => e.id === eid);
+    if (!sess || !ex || !log.completed) continue;
+    const fs = log.sets.filter(s => s.weight && s.reps);
+    if (!fs.length) continue;
+    entries.push({ sid, eid, date, log, sess, ex, fs });
+  }
+  entries.sort((a, b) => b.date.localeCompare(a.date));
+  if (!entries.length) return <div style={{ textAlign:"center",color:"#334155",fontSize:"13px",padding:"40px 0" }}>No completed sessions yet.</div>;
+  return (
+    <div>
+      {entries.map((e, i) => {
+        const maxW = Math.max(...e.fs.map(s => Number(s.weight)||0));
+        const vol = e.fs.reduce((s,x) => s+(Number(x.weight)||0)*(Number(x.reps)||0),0);
+        const reps = e.fs.reduce((s,x) => s+(Number(x.reps)||0),0);
+        return (
+          <div key={i} style={S.card}>
+            <div style={{ display:"flex",justifyContent:"space-between",marginBottom:"8px" }}>
+              <div>
+                <div style={{ fontSize:"13px",fontWeight:700,color:"#e2e8f0" }}>{e.ex.name}</div>
+                <div style={{ fontSize:"11px",color:"#334155" }}>{e.sess.emoji} {e.sess.label}</div>
+              </div>
+              <span style={{ fontSize:"11px",color:"#475569" }}>{e.date}</span>
+            </div>
+            <div style={{ display:"flex",gap:"16px",flexWrap:"wrap" }}>
+              {[["Peak",maxW+" kg"],["Reps",reps],["Vol",vol+" kg"],["Sets",e.fs.length+"/"+e.ex.sets]].map(([l,v]) => (
+                <div key={l} style={{ textAlign:"center" }}>
+                  <div style={{ fontFamily:"monospace",fontSize:"15px",fontWeight:600,color:"#a78bfa" }}>{v}</div>
+                  <div style={{ fontSize:"9px",color:"#334155",textTransform:"uppercase" }}>{l}</div>
+                </div>
+              ))}
+            </div>
+            {e.log.note && <div style={{ fontSize:"11px",color:"#64748b",marginTop:"8px",fontStyle:"italic" }}>"{e.log.note}"</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PRTab({ logs, sessions }) {
+  const prs = {};
+  for (const [key, log] of Object.entries(logs)) {
+    const [sid, eid, date] = key.split("|");
+    const sess = sessions.find(s => s.id === sid);
+    const ex = sess?.exercises.find(e => e.id === eid);
+    if (!ex || !log.completed) continue;
+    const maxW = Math.max(...log.sets.map(s => Number(s.weight)||0));
+    if (!maxW) continue;
+    if (!prs[eid] || maxW > prs[eid].weight) prs[eid] = { weight: maxW, ex, sess, date };
+  }
+  const list = Object.values(prs).sort((a,b) => a.ex.name.localeCompare(b.ex.name));
+  if (!list.length) return <div style={{ textAlign:"center",color:"#334155",fontSize:"13px",padding:"40px 0" }}>No PRs yet.</div>;
+  return (
+    <div>
+      {list.map((pr,i) => (
+        <div key={i} style={{...S.card,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <div>
+            <div style={{ fontSize:"13px",fontWeight:700,color:"#e2e8f0",marginBottom:"2px" }}>🏆 {pr.ex.name}</div>
+            <div style={{ fontSize:"11px",color:"#334155" }}>{pr.sess.emoji} {pr.sess.label} · {pr.date}</div>
+          </div>
+          <div style={{ fontFamily:"monospace",fontSize:"20px",fontWeight:700,color:"#fbbf24" }}>{pr.weight} kg</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Export / Import ───────────────────────────────────────────────────────────
+function exportData(state) {
+  const blob = new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href=url; a.download="workout-backup.json"; a.click(); URL.revokeObjectURL(url);
+}
+function importData(file, cb) {
+  const r = new FileReader();
+  r.onload = e => { try { cb(JSON.parse(e.target.result)); } catch { alert("Invalid backup file."); } };
+  r.readAsText(file);
+}
+
+// ── App ───────────────────────────────────────────────────────────────────────
+export default function App() {
+  const init = loadData();
+  const [sessions, setSessions] = useState(init?.sessions || DEFAULT_SESSIONS);
+  const [logs, setLogs] = useState(init?.logs || {});
+  const [calendar, setCalendar] = useState(init?.calendar || {});
+  const [tab, setTab] = useState("log");
+  const [saveMsg, setSaveMsg] = useState("");
+  const fileRef = useRef(null);
+
+  useEffect(() => {
+    saveData({ sessions, logs, calendar });
+    setSaveMsg("Saved ✓");
+    const t = setTimeout(() => setSaveMsg(""), 1500);
+    return () => clearTimeout(t);
+  }, [sessions, logs, calendar]);
+
+  function toggleCalendar(date, type, sessId) {
+    setCalendar(prev => {
+      const day = { ...prev[date] };
+      if (type === "session") {
+        const existing = day.sessions || [];
+        day.sessions = existing.includes(sessId) ? existing.filter(x => x !== sessId) : [...existing, sessId];
+        day.worked = day.sessions.length > 0;
+      } else {
+        day[type] = !day[type];
+        if (type === "worked" && day.worked) day.rest = false;
+        if (type === "rest" && day.rest) day.worked = false;
+      }
+      return { ...prev, [date]: day };
+    });
+  }
+
+  function setDayData(date, field, val) {
+    setCalendar(prev => ({ ...prev, [date]: { ...prev[date], [field]: val } }));
+  }
+
+  const TABS = [["log","Logger"],["cal","Calendar"],["edit","Edit"],["history","History"],["prs","PRs"]];
+
+  return (
+    <div style={{ minHeight:"100vh",background:"#08080e",color:"#cbd5e1",fontFamily:"monospace",paddingBottom:"40px" }}>
+      <style>{`
+        *{box-sizing:border-box;}
+        input[type=range]{-webkit-appearance:none;height:4px;border-radius:2px;background:#1e293b;outline:none;width:100%;}
+        input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#7c3aed;cursor:pointer;border:2px solid #c4b5fd;}
+        input[type=number]{-moz-appearance:textfield;}
+        input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
+        textarea,input,select,button{font-family:inherit;}
+      `}</style>
+
+      {/* Top bar */}
+      <div style={{ position:"sticky",top:0,zIndex:100,background:"#08080eee",borderBottom:"1px solid #1e293b",padding:"11px 16px" }}>
+        <div style={{ maxWidth:"580px",margin:"0 auto",display:"flex",justifyContent:"space-between",alignItems:"center" }}>
+          <span style={{ fontSize:"16px",fontWeight:900,color:"#f1f5f9",fontFamily:"sans-serif" }}>Workout Tracker</span>
+          <div style={{ display:"flex",gap:"8px",alignItems:"center" }}>
+            <span style={{ fontSize:"11px",color:"#22c55e",fontWeight:700 }}>{saveMsg}</span>
+            <button onClick={() => exportData({sessions,logs,calendar})} style={{...S.btn(),fontSize:"11px",padding:"5px 10px"}}>Export</button>
+            <button onClick={() => fileRef.current.click()} style={{...S.btn(),fontSize:"11px",padding:"5px 10px"}}>Import</button>
+            <input ref={fileRef} type="file" accept=".json" style={{display:"none"}}
+              onChange={e => { const f=e.target.files[0]; if(f){const t=e.target; importData(f,d=>{if(d.sessions)setSessions(d.sessions);if(d.logs)setLogs(d.logs);if(d.calendar)setCalendar(d.calendar);t.value="";});} }} />
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth:"580px",margin:"0 auto",padding:"14px 16px" }}>
+        {/* Tab nav */}
+        <div style={{ display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:"5px",marginBottom:"14px" }}>
+          {TABS.map(([id,label]) => (
+            <button key={id} onClick={() => setTab(id)}
+              style={{ padding:"9px 4px",borderRadius:"10px",border:`1px solid ${tab===id?"#6d28d9":"#1e293b"}`,background:tab===id?"#170f2e":"#0f0f1a",color:tab===id?"#c4b5fd":"#475569",fontWeight:700,fontSize:"11px",cursor:"pointer" }}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab==="log"     && <LoggerTab sessions={sessions} logs={logs} onLog={(k,v)=>setLogs(p=>({...p,[k]:v}))} />}
+        {tab==="cal"     && <CalendarTab calendar={calendar} sessions={sessions} onToggle={toggleCalendar} onDayData={setDayData} />}
+        {tab==="edit"    && <EditTab sessions={sessions} onSessions={setSessions} />}
+        {tab==="history" && <HistoryTab logs={logs} sessions={sessions} />}
+        {tab==="prs"     && <PRTab logs={logs} sessions={sessions} />}
+      </div>
+    </div>
+  );
+}
